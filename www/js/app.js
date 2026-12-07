@@ -11,7 +11,12 @@
 
   const now = new Date();
   const TODAY = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
-  const state = { tab: 'today', date: { ...TODAY }, moonY: null, moonN: null, evY: null, evFilter: 'main', open: {} };
+  const state = { tab: 'today', date: { ...TODAY }, moonY: null, moonN: null, evY: null, evFilter: 'main', open: {}, worldSeg: 'today', calId: null };
+  const WC = window.WorldCals;
+  const DEFAULT_PINS = ['julian', 'oldrus', 'hebrew', 'islamic', 'chinese'];
+  const pins = () => store.get('pins', DEFAULT_PINS);
+  const calById = (id) => WC.CALS.find((c) => c.id === id);
+  const INFO = () => window.CAL_INFO || {};
 
   // ——— имена ———
   const COLOR_KEYS = ['red', 'white', 'blue', 'yellow'];
@@ -106,6 +111,8 @@
     const ss = C.seasons(di.y);
     const SN = [['Весеннее равноденствие', '🌸'], ['Летнее солнцестояние', '☀️'], ['Осеннее равноденствие', '🍂'], ['Зимнее солнцестояние', '❄️']];
     ss.forEach((s, i) => { if (same(s, t)) ev.push({ type: 'sky', icon: SN[i][1], title: SN[i][0], sub: 'Точка солнечного года (по UTC).', ritual: 'solstice' }); });
+    const tdn0 = C.dn(di.y, di.m, di.d);
+    pins().map(calById).filter(Boolean).forEach((c) => WC.eventsBetween(c, tdn0, tdn0).filter((e) => e.dn === tdn0 || e.days <= 8).forEach((e) => ev.push({ type: 'world', icon: c.emoji, title: e.title + WC.dayOf(e, tdn0), sub: `${c.name}: ${e.desc}`, ritual: null, cal: c.id, cont: e.dn !== tdn0 })));
     const bk = birthKin(), b = personal();
     if (bk && di.kin === bk && !di.hunab) ev.push({ type: 'me', icon: '🎂', title: 'Твой галактический день рождения', sub: `Возвращается твой кин ${bk}: ${kinName(bk)}.`, ritual: 'birthday' });
     if (b) {
@@ -120,7 +127,7 @@
     for (let off = 0; off < 365; off++) {
       const t = C.dateFromOffset(Y, off);
       const di = C.dayInfo(t.y, t.m, t.d);
-      dayEvents(di).forEach((e) => out.push({ ...e, t, di }));
+      dayEvents(di).filter((e) => !e.cont).forEach((e) => out.push({ ...e, t, di }));
       if (C.isLeap(t.y) && t.m === 2 && t.d === 28) {
         const h = C.dayInfo(t.y, 2, 29);
         dayEvents(h).filter((e) => e.icon === '◎' || e.type === 'sky').forEach((e) => out.push({ ...e, t: { y: t.y, m: 2, d: 29 }, di: h }));
@@ -131,9 +138,10 @@
 
   // ——— экраны ———
   function render() {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
+    const hl = state.tab === 'cal' ? 'world' : state.tab === 'me' ? 'today' : state.tab;
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === hl));
     const v = $('#view');
-    v.innerHTML = ({ today: viewToday, moons: viewMoons, dates: viewDates, rituals: viewRituals, know: viewKnow, me: viewMe })[state.tab]();
+    v.innerHTML = ({ today: viewToday, moons: viewMoons, dates: viewDates, rituals: viewRituals, know: viewKnow, me: viewMe, world: viewWorld, cal: viewCal })[state.tab]();
     v.scrollTop = 0; window.scrollTo(0, 0);
   }
 
@@ -152,7 +160,13 @@
     const W = di.week >= 0 ? D.WEEKS[di.week] : null;
     const ph = di.moonPhase;
     const wsPos = Array.from({ length: 13 }, (_, i) => `<span class="ws-dot ${i + 1 === di.wavespellPos ? 'on' : i + 1 < di.wavespellPos ? 'past' : ''}">${i + 1}</span>`).join('');
+    const pinned = pins().map(calById).filter(Boolean);
+    const tdn = C.dn(t.y, t.m, t.d);
+    const worldCard = pinned.length ? `<section class="card world-mini"><div class="wm-head"><h2>В календарях мира</h2><button class="link" data-tab="world">все →</button></div>
+      ${pinned.map((c) => { const r = c.conv(tdn); const evs = WC.eventsBetween(c, tdn, tdn); return r ? `<button class="wm-row" data-cal="${c.id}"><span class="wm-ic">${c.emoji}</span><span class="wm-txt"><small>${esc(c.name)}</small><b>${esc(r.text)}</b>${evs.map((e) => `<em>🎉 ${esc(e.title + WC.dayOf(e, tdn))}</em>`).join('')}</span></button>` : ''; }).join('')}
+    </section>` : '';
     return `
+    <div class="topbar"><span class="brand">13 Лун</span><button class="me-btn" data-tab="me" aria-label="Профиль и напоминания">🧭 Я</button></div>
     <div class="datebar">
       <button class="nav" data-act="prev" aria-label="Назад">‹</button>
       <label class="datepick">
@@ -213,6 +227,7 @@
       <p class="muted">${yearName(di.Y)} (${di.Y}/${String((di.Y + 1) % 100).padStart(2, '0')}), Хранитель — кин ${di.yearKin}.</p>
     </section>
 
+    ${worldCard}
     <section class="card sky">
       <h2>Небо и живой счёт майя</h2>
       <p>${D.PHASES[ph.idx]} Луна на небе: ${D.PHASE_NAMES[ph.idx]}, освещено ≈${Math.round(ph.illum * 100)}%.</p>
@@ -223,7 +238,7 @@
     return `<button class="o-cell ${center ? 'center' : ''}" data-kin="${kin}">${sealBadge(kin, 'small')}<span class="o-lbl">${label}</span><span class="o-name">${kin} · ${kinName(kin)}</span></button>`;
   }
   function evRow(e) {
-    return `<div class="ev ${e.type}" ${e.ritual ? `data-ritual="${e.ritual}"` : ''}><span class="ev-ic">${e.icon}</span><div><b>${esc(e.title)}</b><div class="ev-sub">${esc(e.sub)}</div></div>${e.ritual ? '<span class="ev-go">›</span>' : ''}</div>`;
+    return `<div class="ev ${e.type}" ${e.ritual ? `data-ritual="${e.ritual}"` : e.cal ? `data-cal="${e.cal}"` : ''}><span class="ev-ic">${e.icon}</span><div><b>${esc(e.title)}</b><div class="ev-sub">${esc(e.sub)}</div></div>${e.ritual || e.cal ? '<span class="ev-go">›</span>' : ''}</div>`;
   }
 
   function viewMoons() {
@@ -281,7 +296,7 @@
     const Y = state.evY ?? C.dayInfo(TODAY.y, TODAY.m, TODAY.d).Y;
     const F = state.evFilter;
     const all = yearEvents(Y);
-    const filters = [['main', 'Главное'], ['moon', 'Луны'], ['gap', 'Порталы'], ['wave', 'Волны'], ['sky', 'Небо'], ['me', 'Мои']];
+    const filters = [['main', 'Главное'], ['world', 'Мир'], ['moon', 'Луны'], ['gap', 'Порталы'], ['wave', 'Волны'], ['sky', 'Небо'], ['me', 'Мои']];
     const list = all.filter((e) => F === 'all' || e.type === F || (F === 'main' && (e.type === 'me')));
     const todayDn = C.dn(TODAY.y, TODAY.m, TODAY.d);
     let nextMarked = false;
@@ -358,14 +373,82 @@
         <div class="oracle"><div class="o-top">${oracleCell(o.guide, 'Ведущий')}</div><div class="o-mid">${oracleCell(o.antipode, 'Антипод')}${oracleCell(di.kin, 'Ты', true)}${oracleCell(o.analog, 'Аналог')}</div><div class="o-bot">${oracleCell(o.occult, 'Оккультный')}</div></div></section>
       <section class="card"><h2>Галактические дни рождения</h2>${next.map((t) => `<button class="drow me" data-goto="${t.y}-${t.m}-${t.d}"><span class="d-date"><b>${t.d}</b>${D.MONTHS_SHORT[t.m - 1]}</span><span class="d-ic">🎂</span><span class="d-txt"><b>${fmtDate(t)}</b><small>через ${C.dn(t.y, t.m, t.d) - C.dn(TODAY.y, TODAY.m, TODAY.d)} дн.</small></span></button>`).join('')}</section>`;
     }
-    return `<h1 class="page-h">Я</h1>
+    const N = window.Notify ? window.Notify.load() : null;
+    const tg = (k, label, hint) => `<label class="tgl"><span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span><input type="checkbox" data-nset="${k}" ${N && N[k] ? 'checked' : ''}><i></i></label>`;
+    const notifCard = N ? `<section class="card"><h2>Напоминания</h2>
+      ${tg('on', 'Включить напоминания', 'Одно уведомление в день, в выбранное время')}
+      <div class="${N.on ? '' : 'dim'}">
+      <label class="tgl"><span><b>Время</b></span><input type="time" class="field time" data-nset="time" value="${N.time}"></label>
+      ${tg('morning', 'Кин и аффирмация дня', 'Каждый день')}
+      ${tg('main', 'Главные даты 13 Лун', 'Новый год, День вне времени, Кин 1, замки')}
+      ${tg('moon', 'Начало и конец луны', 'Лунная церемония')}
+      ${tg('gap', 'Порталы', '52 дня из 260')}
+      ${tg('me', 'Мои дни', 'Галактический день рождения')}
+      ${tg('world', 'Праздники календарей мира', 'Только закреплённых ★')}
+      </div><p class="hint" id="notif-status">${window.Notify.available() ? '' : 'Напоминания работают в приложении на телефоне.'}</p></section>` : '';
+    return `<div class="topbar"><button class="link" data-tab="today">‹ Сегодня</button></div><h1 class="page-h">Я</h1>
     <section class="card"><h2>Дата рождения</h2>
       <p class="muted">Хранится только на этом телефоне.</p>
       <input type="date" id="birth" class="field" value="${b ? `${b.y}-${String(b.m).padStart(2, '0')}-${String(b.d).padStart(2, '0')}` : ''}">
       ${b ? '<button class="chip-btn" data-act="clearbirth">Удалить</button>' : ''}
     </section>
     ${card}
+    ${notifCard}
     <section class="card"><h2>Кин другого человека</h2><p class="muted">Не сохраняется.</p><input type="date" id="other" class="field"><div id="other-out"></div></section>`;
+  }
+
+
+  // ——— Мир ———
+  function viewWorld() {
+    const seg = state.worldSeg, t = state.date, tdn = C.dn(t.y, t.m, t.d), P = pins();
+    const segs = [['today', 'Дата'], ['ny', 'Новые года'], ['history', 'История']].map(([k, n]) => `<button class="fchip ${seg === k ? 'on' : ''}" data-wseg="${k}">${n}</button>`).join('');
+    let body = '';
+    if (seg === 'today') {
+      const groups = [['live', 'Живые календари'], ['folk', 'Народные циклы'], ['history', 'Исторические']];
+      body = `<div class="datebar small"><button class="nav" data-act="prev">‹</button><label class="datepick"><span class="dp-main">${D.WEEKDAYS[new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay()]}, ${fmtDate(t)}</span><span class="dp-sub">нажми, чтобы выбрать дату</span><input type="date" id="pick" value="${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}"></label><button class="nav" data-act="next">›</button></div>` +
+        groups.map(([gk, gn]) => `<h3 class="sec-h">${gn}</h3>` + WC.CALS.filter((c) => c.group === gk).map((c) => {
+          const r = c.conv(tdn); if (!r) return '';
+          const evs = WC.eventsBetween(c, tdn, tdn), ny = WC.nextNewYear(c, tdn + 1), days = ny ? ny.dn - tdn : null;
+          return `<div class="wcard"><button class="wc-main" data-cal="${c.id}"><span class="wc-ic">${c.emoji}</span><span class="wc-txt"><small>${esc(c.name)}</small><b>${esc(r.text)}</b><i>${esc(r.sub || '')}</i>
+            ${evs.map((e) => `<em>🎉 ${esc(e.title + WC.dayOf(e, tdn))}</em>`).join('')}${ny ? `<span class="wc-ny">Новый год через ${days} дн. · ${WC.gStr(ny.dn)}</span>` : ''}</span></button>
+            <button class="pin ${P.includes(c.id) ? 'on' : ''}" data-pin="${c.id}" aria-label="Закрепить">${P.includes(c.id) ? '★' : '☆'}</button></div>`;
+        }).join('')).join('') + '<p class="hint pad">★ — показывать календарь на главном экране и его праздники в «Датах» и напоминаниях.</p>';
+    } else if (seg === 'ny') {
+      const from = C.dn(TODAY.y, TODAY.m, TODAY.d), list = [];
+      WC.CALS.forEach((c) => WC.eventsBetween(c, from, from + 365).filter((e) => e.ny).forEach((e) => list.push({ c, e })));
+      list.sort((a, b) => a.e.dn - b.e.dn);
+      body = '<p class="muted pad">Ближайшие 12 месяцев: когда наступает Новый год в разных календарях.</p>' + list.map(({ c, e }) => { const x = C.fromDn(e.dn); return `<button class="drow world" data-cal="${c.id}"><span class="d-date"><b>${x.d}</b>${D.MONTHS_SHORT[x.m - 1]}</span><span class="d-ic">${c.emoji}</span><span class="d-txt"><b>${esc(e.title)}</b><small>${esc(c.name)} · через ${e.dn - from} дн.</small></span></button>`; }).join('');
+    } else {
+      const H = window.NY_HISTORY || [];
+      body = '<p class="muted pad">Когда начинался год у разных народов. «1 апреля» — это реальный Новый год Сиама (1889–1940) и ассирийский Ха б-Нисан, а вот «французский Новый год 1 апреля» историки считают легендой.</p>' +
+        H.map((h) => `<div class="hrow"><b>${esc(h.date)}</b><span>${esc(h.who)}</span><small>${esc(h.when)}${h.note ? ' · ' + esc(h.note) : ''}</small></div>`).join('');
+    }
+    return `<h1 class="page-h">Календари мира</h1><div class="filters">${segs}</div>${body}`;
+  }
+
+  function viewCal() {
+    const c = calById(state.calId); if (!c) { state.tab = 'world'; return viewWorld(); }
+    const t = state.date, tdn = C.dn(t.y, t.m, t.d), r = c.conv(tdn), I = INFO()[c.id] || {}, P = pins();
+    const month = ['buddhist', 'japanese', 'assyrian', 'celtic'].includes(c.id) ? null : WC.monthOf(c, tdn);
+    const from = C.dn(TODAY.y, TODAY.m, TODAY.d), ev = WC.eventsBetween(c, from, from + 365);
+    const grid = month ? `<div class="cgrid">${month.map((x) => { const gd = C.fromDn(x.dn); const has = WC.eventsBetween(c, x.dn, x.dn).length; return `<button class="cg ${x.dn === tdn ? 'sel' : ''} ${x.dn === from ? 'today' : ''} ${has ? 'hol' : ''}" data-wgoto="${gd.y}-${gd.m}-${gd.d}"><b>${x.d}</b><small>${fmtShort(gd)}</small></button>`; }).join('')}</div>
+      <div class="cg-nav"><button class="chip-btn" data-mshift="-1">‹ пред. месяц</button><button class="chip-btn" data-mshift="1">след. месяц ›</button></div>` : '';
+    const sec = (title, html) => html ? `<section class="card ${state.open['c_' + c.id + title] ? 'open' : ''}"><button class="acc" data-toggle="c_${c.id}${title}"><span><b>${title}</b></span><span class="chev">⌄</span></button><div class="acc-body">${html}</div></section>` : '';
+    const para = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => `<p>${esc(x)}</p>`).join('');
+    const lis = (v) => (v && v.length ? `<ul>${v.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+    return `
+    <div class="topbar"><button class="link" data-tab="world">‹ Календари мира</button><button class="pin ${P.includes(c.id) ? 'on' : ''}" data-pin="${c.id}">${P.includes(c.id) ? '★ на главном' : '☆ закрепить'}</button></div>
+    <section class="hero calhero"><div class="hero-top"><div class="cal-emoji">${c.emoji}</div><div class="hero-title"><div class="kin-no">${fmtDate(t)}</div><h1>${esc(c.name)}</h1></div></div>
+      <div class="cal-date">${esc(r ? r.text : 'вне диапазона 1900–2100')}</div><div class="kw">${esc(r && r.sub || '')}</div>${I.tagline ? `<p class="tagline">${esc(I.tagline)}</p>` : ''}</section>
+    ${grid}
+    <section class="card"><h2>Ближайшие праздники</h2>${ev.length ? ev.map((e) => { const x = C.fromDn(e.dn); return `<button class="drow ${e.ny ? 'ny' : ''}" data-wgoto="${x.y}-${x.m}-${x.d}"><span class="d-date"><b>${x.d}</b>${D.MONTHS_SHORT[x.m - 1]}</span><span class="d-ic">${e.ny ? '🎆' : '•'}</span><span class="d-txt"><b>${esc(e.title)}</b><small class="wrap">${esc(e.desc)}</small></span></button>`; }).join('') : '<p class="muted">Нет данных.</p>'}</section>
+    ${sec('История и где используется', para(I.history))}
+    ${sec('Счёт лет и Новый год', para(I.era) + para(I.newyear))}
+    ${sec('Месяцы и устройство', para(I.months))}
+    ${sec('Обряды и обычаи', lis(I.customs))}
+    ${sec('Интересные факты', lis(I.facts))}
+    ${sec('Что спорно', para(I.doubt))}
+    ${I.sources && I.sources.length ? `<p class="hint pad">Источники: ${I.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a>`).join(', ')}</p>` : ''}`;
   }
 
   // ——— модальное окно кина ———
@@ -386,10 +469,15 @@
   // ——— события UI ———
   function go(t) { state.date = t; state.tab = 'today'; closeSheet(); render(); }
   document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-act],[data-tab],[data-kin],[data-goto],[data-moon],[data-filter],[data-toggle],[data-ritual],#sheet-close');
+    const el = e.target.closest('[data-act],[data-tab],[data-kin],[data-goto],[data-moon],[data-filter],[data-toggle],[data-ritual],[data-cal],[data-pin],[data-wseg],[data-wgoto],[data-mshift],#sheet-close');
     if (!el) { if (e.target.id === 'sheet') closeSheet(); return; }
     if (el.id === 'sheet-close') return closeSheet();
     if (el.dataset.tab) { state.tab = el.dataset.tab; if (el.dataset.tab === 'moons') { state.moonY = null; state.moonN = null; } render(); if (state.tab === 'dates') setTimeout(() => { const n = document.getElementById('next-ev'); if (n) n.scrollIntoView({ block: 'center' }); }, 30); return; }
+    if (el.dataset.pin) { const P = pins(), id = el.dataset.pin; store.set('pins', P.includes(id) ? P.filter((x) => x !== id) : [...P, id]); resched(); return render(); }
+    if (el.dataset.cal) { state.calId = el.dataset.cal; state.tab = 'cal'; return render(); }
+    if (el.dataset.wseg) { state.worldSeg = el.dataset.wseg; return render(); }
+    if (el.dataset.wgoto) { const [y, m, d] = el.dataset.wgoto.split('-').map(Number); state.date = { y, m, d }; return render(); }
+    if (el.dataset.mshift) { const c = calById(state.calId), mo = WC.monthOf(c, C.dn(state.date.y, state.date.m, state.date.d)); const tgt = Number(el.dataset.mshift) > 0 ? mo[mo.length - 1].dn + 1 : mo[0].dn - 1; state.date = C.fromDn(tgt); return render(); }
     if (el.dataset.goto) { const [y, m, d] = el.dataset.goto.split('-').map(Number); return go({ y, m, d }); }
     if (el.dataset.kin) return openKin(Number(el.dataset.kin));
     if (el.dataset.moon) { const di = C.dayInfo(state.date.y, state.date.m, state.date.d); state.moonY = state.moonY ?? di.Y; state.moonN = Number(el.dataset.moon); return render(); }
@@ -411,7 +499,8 @@
   document.addEventListener('change', (e) => {
     const parse = (v) => { const [y, m, d] = v.split('-').map(Number); return y ? { y, m, d } : null; };
     if (e.target.id === 'pick') { const t = parse(e.target.value); if (t) { state.date = t; render(); } }
-    if (e.target.id === 'birth') { store.set('birth', parse(e.target.value)); render(); }
+    if (e.target.id === 'birth') { store.set('birth', parse(e.target.value)); resched(); render(); }
+    if (e.target.dataset.nset) { const N = window.Notify.load(), k = e.target.dataset.nset; N[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; window.Notify.save(N); resched(true); render(); }
     if (e.target.id === 'other') {
       const t = parse(e.target.value); if (!t) return;
       const di = C.dayInfo(t.y, t.m, t.d);
@@ -426,10 +515,42 @@
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) { state.date = addDays(state.date, dx < 0 ? 1 : -1); render(); }
   }, { passive: true });
   // кнопка «назад» Android
-  document.addEventListener('backbutton', () => { if ($('#sheet').classList.contains('show')) closeSheet(); else if (state.tab !== 'today') { state.tab = 'today'; render(); } });
-  window.addEventListener('popstate', () => { if ($('#sheet').classList.contains('show')) { closeSheet(); history.pushState(null, ''); } });
-  history.pushState(null, '');
 
-  window.__lun = { state, render, kinName, yearName, affirmation, yearEvents };
+
+  // ——— напоминания ———
+  function buildNotif(t, S) {
+    const di = C.dayInfo(t.y, t.m, t.d), ev = dayEvents(di).filter((e) =>
+      (S.main && e.type === 'main') || (S.moon && e.type === 'moon') || (S.gap && e.type === 'gap') || (S.me && e.type === 'me') || (S.world && e.type === 'world'));
+    if (!S.morning && !ev.length) return null;
+    const title = `${D.SEALS[di.seal].emoji} Кин ${di.kin} · ${kinName(di.kin)}${di.gap ? ' ✦' : ''}`;
+    const lines = ev.map((e) => `${e.icon} ${e.title}`);
+    if (S.morning) lines.push(affirmation(di.kin).slice(0, 2).join(' · '));
+    return { title, body: lines.join('\n') };
+  }
+  let reschedT = null;
+  function resched(report) {
+    if (!window.Notify || !window.Notify.available()) return;
+    clearTimeout(reschedT);
+    reschedT = setTimeout(async () => {
+      const r = await window.Notify.reschedule(buildNotif).catch((e) => ({ ok: false, reason: String(e) }));
+      const st = document.getElementById('notif-status');
+      if (report && st) st.textContent = r.ok ? (r.count ? `Запланировано: ${r.count} напоминаний на 45 дней.` : 'Напоминания выключены.') : r.reason === 'denied' ? 'Нет разрешения на уведомления — включи его в настройках Android.' : 'Не удалось запланировать: ' + r.reason;
+    }, 400);
+  }
+  const Cap = window.Capacitor && window.Capacitor.Plugins;
+  if (Cap && Cap.App) {
+    Cap.App.addListener('backButton', () => {
+      if ($('#sheet').classList.contains('show')) closeSheet();
+      else if (state.tab === 'cal') { state.tab = 'world'; render(); }
+      else if (state.tab !== 'today') { state.tab = 'today'; render(); }
+      else if (!same(state.date, TODAY)) { state.date = { ...TODAY }; render(); }
+      else Cap.App.exitApp();
+    });
+    Cap.App.addListener('resume', () => { const n = new Date(); if (n.getDate() !== TODAY.d) location.reload(); else resched(); });
+  }
+  if (window.Notify) window.Notify.onTap((d) => { const [y, m, dd] = d.split('-').map(Number); go({ y, m, d: dd }); });
+  resched();
+
+  window.__lun = { state, render, kinName, yearName, affirmation, yearEvents, buildNotif };
   render();
 })();

@@ -25,7 +25,7 @@ jobs:
         run: npm ci
 
       - name: Calendar math tests
-        run: npm test
+        run: npm test && node tests/world.test.mjs
 
       - uses: actions/setup-java@v4
         with:
@@ -43,11 +43,11 @@ jobs:
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "13-Lun-1.0.${BUILD_NUMBER}.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "13-Lun-1.1.${BUILD_NUMBER}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: 13-Lun-1.0.${{ github.run_number }}
+          name: 13-Lun-1.1.${{ github.run_number }}
           path: 13-Lun-*.apk
 
       - name: Publish release (main only)
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${BUILD_NUMBER}" "13-Lun-1.0.${BUILD_NUMBER}.apk" \
-            --title "13 Лун 1.0.${BUILD_NUMBER}" \
+          gh release create "v1.1.${BUILD_NUMBER}" "13-Lun-1.1.${BUILD_NUMBER}.apk" \
+            --title "13 Лун 1.1.${BUILD_NUMBER}" \
             --notes "Скачай APK ниже и установи на Android. Новая версия ставится поверх старой." \
             --latest
