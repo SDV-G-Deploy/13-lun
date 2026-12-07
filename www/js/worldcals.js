@@ -9,7 +9,7 @@
 
   const GREG_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const HEB = { Tishri: 'тишрея', Heshvan: 'хешвана', Kislev: 'кислева', Tevet: 'тевета', Shevat: 'швата', 'Adar I': 'адара I', Adar: 'адара', 'Adar II': 'адара II', Nisan: 'нисана', Iyar: 'ияра', Sivan: 'сивана', Tamuz: 'таммуза', Av: 'ава', Elul: 'элула' };
-  const ISL = [null, 'мухаррама', 'сафара', 'раби аль-авваля', 'раби ас-сани', 'джумада аль-уля', 'джумада ас-сании', 'раджаба', 'шаабана', 'рамадана', 'шавваля', 'зуль-каады', 'зуль-хиджжи'];
+  const ISL = [null, 'мухаррама', 'сафара', 'раби аль-авваля', 'раби ас-сани', 'джумада аль-уля', 'джумада ас-сани', 'раджаба', 'шаабана', 'рамадана', 'шавваля', 'зуль-каады', 'зуль-хиджжи'];
   const PER = [null, 'фарвардина', 'ордибехешта', 'хордада', 'тира', 'мордада', 'шахривара', 'мехра', 'абана', 'азара', 'дея', 'бахмана', 'эсфанда'];
   const IND = [null, 'чайтры', 'вайшакхи', 'джьештхи', 'ашадхи', 'шраваны', 'бхадры', 'ашвины', 'карттики', 'аграхаяны', 'пауши', 'магхи', 'пхалгуны'];
   const COP = [null, 'тоута', 'бабы', 'хатура', 'кияка', 'тубы', 'амшира', 'бармахата', 'бармуды', 'башанса', 'бауны', 'абиба', 'мисры', 'наси'];
@@ -27,7 +27,7 @@
   const ANIMALS = [['Крыса', 'f'], ['Бык', 'm'], ['Тигр', 'm'], ['Кролик', 'm'], ['Дракон', 'm'], ['Змея', 'f'], ['Лошадь', 'f'], ['Коза', 'f'], ['Обезьяна', 'f'], ['Петух', 'm'], ['Собака', 'f'], ['Свинья', 'f']];
   const STEM_HZ = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'], BRANCH_HZ = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   const COLORS_CN = ['зелён', 'зелён', 'красн', 'красн', 'жёлт', 'жёлт', 'бел', 'бел', 'чёрн', 'чёрн'];
-  const adj = (stem, g) => stem + (g === 'm' ? (/[кгх]$/.test(stem) ? 'ий' : 'ый') : 'ая');
+  const adj = (stem, g) => stem + (g === 'm' ? (/[кгх]$/.test(stem) ? 'ий' : /ян$/.test(stem) ? 'ой' : 'ый') : 'ая');
   function cnYear(y) {
     const s = mod(y - 4, 10), b = mod(y - 4, 12), [a, g] = ANIMALS[b];
     return { name: `${adj(STEMS[s], g)} ${a}`, hz: STEM_HZ[s] + BRANCH_HZ[b], color: adj(COLORS_CN[s], g) };
@@ -93,7 +93,7 @@
         H.forEach((h) => { const a2 = W.toTable('hebrew', h, 'Adar II', 14); const a = a2 ?? W.toTable('hebrew', h, 'Adar', 14); if (a != null) out.push({ dn: a, title: 'Пурим', desc: '14 адара: свиток Эстер, подарки, маскарад' }); });
         add('Nisan', 15, 'Песах', 'Исход из Египта: седер, маца, 7–8 дней', false, 8);
         add('Sivan', 6, 'Шавуот', 'Дарование Торы, 50 дней после Песаха');
-        add('Av', 9, 'Тиша бе-Ав', 'День траура по разрушению Храмов');
+        tabDays('hebrew', H, 'Av', 9).forEach((x) => out.push({ dn: mod(x + 4, 7) === 6 ? x + 1 : x, title: 'Тиша бе-Ав', desc: 'День траура по разрушению Храмов (если 9 ава в субботу — переносится на воскресенье)' }));
         return out;
       },
     },
@@ -124,7 +124,7 @@
         add(7, 15, 'Праздник духов', 'Поминовение предков'); add(8, 15, 'Праздник середины осени', 'Полная луна, лунные пряники'); add(9, 9, 'Праздник двойной девятки', 'Восхождение на горы, хризантемы');
         add(12, 8, 'Лаба', 'Каша лаба, подготовка к Новому году');
         out.push({ dn: qingming(gy), title: 'Цинмин', desc: 'День чистого света: уборка могил предков (солнечный сезон)' });
-        out.push({ dn: seasonsDn(gy)[3], title: 'Дунчжи', desc: 'Зимнее солнцестояние: пельмени, семейный стол' });
+        out.push({ dn: W.dayOfMoment(W.winterSolsticeJDE(gy), 8), title: 'Дунчжи', desc: 'Зимнее солнцестояние по пекинскому времени: пельмени, семейный стол' });
         return out;
       },
     },
@@ -134,9 +134,9 @@
       events(gy) {
         const P = [gy - 622, gy - 621], out = [], add = (m, d, t, s, ny) => tabDays('persian', P, String(m), d).forEach((x) => out.push({ dn: x, title: t, desc: s, ny }));
         add(1, 1, 'Навруз', 'Новый год в день весеннего равноденствия: стол хафт-син', true); add(1, 13, 'Сизде-бедар', '13-й день: пикник на природе, зелень сабзе — в реку');
-        add(4, 13, 'Тирган', 'Праздник воды'); add(7, 16, 'Мехреган', 'Праздник Митры и урожая'); add(9, 30, 'Ночь Ялда', 'Самая длинная ночь: гранаты, арбуз, стихи Хафиза');
+        add(4, 13, 'Тирган', 'Праздник воды'); add(7, 10, 'Мехреган', 'Праздник Митры и урожая (10 мехра; у зороастрийцев — 16 мехра)'); add(9, 30, 'Ночь Ялда', 'Самая длинная ночь: гранаты, арбуз, стихи Хафиза');
         add(11, 10, 'Саде', 'Праздник огня, 50 дней до Навруза');
-        P.forEach((p) => { const nz = W.toTable('persian', p + 1, '1', 1); if (nz != null) { let t = nz - 1; while (mod(t + 4, 7) !== 2) t--; out.push({ dn: t, title: 'Чахаршанбе-сури', desc: 'Вечер последнего вторника года: прыжки через костёр' }); } });
+        P.forEach((p) => { const nz = W.toTable('persian', p + 1, '1', 1); if (nz != null) { let w = nz - 1; while (mod(w + 4, 7) !== 3) w--; const t = w - 1; out.push({ dn: t, title: 'Чахаршанбе-сури', desc: 'Вечер последнего вторника года: прыжки через костёр' }); } });
         return out;
       },
     },
@@ -148,9 +148,9 @@
         E.forEach((y) => {
           out.push({ dn: at(y, 1, 1), title: 'Энкутаташ', desc: 'Новый год, 1 мескерема: жёлтые маргаритки адэй-абэба', ny: true });
           out.push({ dn: at(y, 1, 17), title: 'Мескель', desc: 'Обретение Креста: костёр демера' });
-          out.push({ dn: at(y, 4, 29) - (mod(y + 1, 4) === 0 ? 1 : 0), title: 'Генна (Рождество)', desc: '29 тахсаса (28-го в год перед високосным)' });
           out.push({ dn: at(y, 5, 11), title: 'Тимкат (Крещение)', desc: '11 тыра: процессии с табот' });
         });
+        out.push({ dn: jul(gy - 1, 12, 25), title: 'Генна (Рождество)', desc: '29 тахсаса (28-го после года с 6-м днём пагуме) — всегда 7 января' });
         out.push({ dn: W.easterJulian(gy), title: 'Фасика (Пасха)', desc: 'По александрийской пасхалии, совпадает с православной' });
         return out;
       },
@@ -162,8 +162,8 @@
         const out = [], at = (y, m, d) => W.alexToDn(y, m, d, W.COPTIC_EPOCH);
         [gy - 284, gy - 283].forEach((y) => {
           out.push({ dn: at(y, 1, 1), title: 'Наируз', desc: 'Коптский Новый год, 1 тоута', ny: true });
-          out.push({ dn: at(y, 4, 29) - (mod(y + 1, 4) === 0 ? 1 : 0), title: 'Коптское Рождество', desc: '29 кияка' });
         });
+        out.push({ dn: jul(gy - 1, 12, 25), title: 'Коптское Рождество', desc: '29 кияка — 7 января' });
         return out;
       },
     },
@@ -173,8 +173,8 @@
       events(gy) {
         const out = [];
         tabDays('indian', [gy - 79, gy - 78], '1', 1).forEach((x) => out.push({ dn: x, title: 'Новый год Шака', desc: '1 чайтры — национальный календарь Индии с 1957 года', ny: true }));
-        out.push({ dn: dn(gy, 1, 14), title: 'Макар-санкранти', desc: 'Вход Солнца в сидерический Козерог (14–15 января)' });
-        out.push({ dn: dn(gy, 4, 14), title: 'Вайсакхи / Вишу / Пуханду', desc: 'Солнечный Новый год многих регионов Индии (13–14 апреля)', ny: true });
+        out.push({ dn: dn(gy, 1, 14), title: 'Макар-санкранти (≈)', desc: 'Вход Солнца в сидерический Козерог: 14 или 15 января, зависит от года и региона' });
+        out.push({ dn: dn(gy, 4, 14), title: 'Вайсакхи / Вишу / Путханду (≈)', desc: 'Солнечный Новый год многих регионов Индии: 13 или 14 апреля, зависит от года', ny: true });
         return out;
       },
     },
@@ -196,7 +196,7 @@
       id: 'celtic', name: 'Кельтское колесо года', emoji: '🔥', group: 'folk',
       conv(t) {
         const x = g(t), ev = this.events(x.y).concat(this.events(x.y - 1)).filter((e) => e.dn <= t).sort((a, b) => b.dn - a.dn)[0];
-        return { text: ev ? `после: ${ev.title}` : '', short: ev ? ev.title : '', sub: `${t - ev.dn} дн. после праздника` };
+        return { text: ev ? `после: ${ev.title}` : '', short: ev ? ev.title : '', sub: ev ? `с праздника прошло: ${t - ev.dn} д.` : '' };
       },
       events(gy) {
         const s = seasonsDn(gy);
@@ -224,7 +224,7 @@
     {
       id: 'roman', name: 'Римский (от основания Рима)', emoji: '🏛️', group: 'history',
       conv(t) {
-        const j = W.julianFromDn(t), auc = j.y + 753, MON = ['Ianuariae', 'Februariae', 'Martiae', 'Aprilis', 'Maiae', 'Iuniae', 'Iuliae', 'Augusti', 'Septembris', 'Octobris', 'Novembris', 'Decembris'];
+        const j = W.julianFromDn(t), auc = j.y + 753, MON = ['Ianuariis', 'Februariis', 'Martiis', 'Aprilibus', 'Maiis', 'Iuniis', 'Iuliis', 'Augustis', 'Septembribus', 'Octobribus', 'Novembribus', 'Decembribus'];
         const MONA = ['Ianuarias', 'Februarias', 'Martias', 'Apriles', 'Maias', 'Iunias', 'Iulias', 'Augustas', 'Septembres', 'Octobres', 'Novembres', 'Decembres'];
         const late = [3, 5, 7, 10].includes(j.m), non = late ? 7 : 5, id = late ? 15 : 13;
         const lens = [31, W.isJulLeap(j.y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -235,6 +235,7 @@
         else if (j.d === non) s = `Nonis ${MON[j.m - 1]}`;
         else if (j.d < id) s = (id - j.d === 1 ? 'pridie' : `a.d. ${R[id - j.d + 1]}`) + ` Idus ${MONA[j.m - 1]}`;
         else if (j.d === id) s = `Idibus ${MON[j.m - 1]}`;
+        else if (j.m === 2 && W.isJulLeap(j.y) && j.d >= 24) { const k = 28 - Math.max(j.d - 1, 24) + 2; s = (j.d === 24 ? 'a.d. bis VI' : k === 2 ? 'pridie' : `a.d. ${R[k]}`) + ' Kalendas Martias'; }
         else { const k = lens[j.m - 1] - j.d + 2; s = (k === 2 ? 'pridie' : `a.d. ${R[k]}`) + ` Kalendas ${MONA[j.m % 12]}`; }
         return { text: `${s} ${auc} AUC`, short: s, sub: `${auc} год от основания Рима (юлианская дата)` };
       },
@@ -275,8 +276,8 @@
         return { text: `${r.d} ${FRE[r.m]} ${r.y} г. Республики`, short: `${r.d} ${FRE[r.m]}`, sub: `${FRE_DECADE[(r.d - 1) % 10]}, ${Math.floor((r.d - 1) / 10) + 1}-я декада` };
       },
       events(gy) {
-        const s = W.frenchYearStart(gy);
-        return [{ dn: s, title: '1 вандемьера', desc: 'Новый год Республики в день осеннего равноденствия (по Парижу)', ny: true }, { dn: s - 5, title: 'Санкюлотиды', desc: '5–6 праздничных дней в конце года', days: 5 }];
+        const s = W.frenchYearStart(gy), sc = s - W.frenchYearStart(gy - 1) - 360;
+        return [{ dn: s, title: '1 вандемьера', desc: 'Новый год Республики в день осеннего равноденствия (по Парижу)', ny: true }, { dn: s - sc, title: 'Санкюлотиды', desc: `${sc} праздничных дней в конце года`, days: sc }];
       },
     },
     {
@@ -292,7 +293,7 @@
     {
       id: 'japanese', name: 'Японский (эра Рэйва)', emoji: '🗾', group: 'live',
       conv(t) { const x = g(t); const era = t >= dn(2019, 5, 1) ? ['Рэйва', 2018] : t >= dn(1989, 1, 8) ? ['Хэйсэй', 1988] : ['Сёва', 1925]; return { text: `${x.d} ${GREG_GEN[x.m - 1]} ${x.y - era[1]} г. ${era[0]}`, short: `${x.y - era[1]} ${era[0]}`, sub: 'годы по эре нэнго' }; },
-      events(gy) { return [{ dn: dn(gy, 1, 1), title: 'Сёгацу', desc: 'Новый год с 1873 года по григорианскому: колокол 108 ударов, первый визит в храм', ny: true }, { dn: dn(gy, 2, 3), title: 'Сэцубун', desc: 'Канун весны: изгнание демонов бобами' }]; },
+      events(gy) { return [{ dn: dn(gy, 1, 1), title: 'Сёгацу', desc: 'Новый год с 1873 года по григорианскому: колокол 108 ударов, первый визит в храм', ny: true }, { dn: dn(gy, 2, 3), title: 'Сэцубун (≈)', desc: 'Канун весны (2–3 февраля): изгнание демонов бобами' }]; },
     },
   ];
 

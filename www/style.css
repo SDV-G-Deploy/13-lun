@@ -127,7 +127,8 @@ b { font-weight: 600; }
 .fchip { flex: none; padding: 7px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
 .fchip.on { background: var(--yellow); color: #1a1400; border-color: var(--yellow); font-weight: 600; }
 .drow { width: 100%; display: flex; gap: 10px; align-items: center; padding: 9px 10px; margin-bottom: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
-.drow.past { opacity: .45; }
+.drow.past { background: transparent; }
+.drow.past b, .drow.past .d-date b { color: var(--muted); font-weight: 500; }
 .d-date { width: 40px; flex: none; text-align: center; font-size: 11px; color: var(--muted); line-height: 1.1; }
 .d-date b { display: block; font-size: 19px; color: var(--text); }
 .d-ic { font-size: 20px; width: 26px; text-align: center; flex: none; }
@@ -138,7 +139,7 @@ b { font-weight: 600; }
 
 /* аккордеоны */
 .acc { width: 100%; display: flex; gap: 10px; align-items: center; }
-.acc > span:nth-child(2), .acc > span:first-child:not(.r-ic) { flex: 1; }
+.acc > span:not(.chev):not(.r-ic) { flex: 1; text-align: left; }
 .acc small { display: block; color: var(--muted); font-size: 12.5px; }
 .r-ic { font-size: 24px; width: 32px; text-align: center; flex: none; }
 .chev { color: var(--muted); font-size: 20px; transition: transform .2s; flex: none; }
@@ -215,11 +216,33 @@ small.wrap { white-space: normal !important; }
 .tgl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .tgl:last-child { border-bottom: 0; }
 .tgl small { display: block; color: var(--muted); font-size: 12px; }
-.tgl input[type=checkbox] { display: none; }
-.tgl i { flex: none; width: 46px; height: 26px; border-radius: 999px; background: #2b2760; position: relative; transition: background .2s; }
+.tgl input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tgl i { flex: none; width: 46px; height: 26px; border-radius: 999px; background: #3d3880; border: 1px solid #6a64b0; position: relative; transition: background .2s; }
 .tgl i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #cfcbe8; transition: transform .2s; }
 .tgl input:checked + i { background: var(--green); }
 .tgl input:checked + i::after { transform: translateX(20px); background: #fff; }
 .field.time { width: auto; padding: 8px 10px; }
 .dim { opacity: .45; pointer-events: none; }
 a { color: #b8a8ff; }
+
+/* —— UX-правки 1.1 —— */
+.hero-title h1 { font-size: clamp(19px, 5.6vw, 23px); }
+.caret { color: var(--muted); font-size: 11px; }
+.quick { display: grid; gap: 8px; margin-top: 14px; }
+.quick > div { background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 9px 12px; font-size: 14px; }
+.sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -14px 6px; padding: calc(var(--sat) + 6px) 14px 0; }
+#next-ev, .today-div { scroll-margin-top: 150px; }
+.today-div { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--yellow); margin: 10px 4px 6px; }
+.me-btn, .link, .fchip, .chip-btn, .topbar .pin { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.datebar.small .nav { width: 44px; height: 44px; }
+#sheet-close { width: 44px; height: 44px; top: 8px; right: 10px; }
+.sheet-card { padding-top: 30px; overscroll-behavior: contain; }
+.sheet-card::before { content: ''; position: absolute; top: 9px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--line); }
+body.sheet-open { overflow: hidden; }
+.tab { font-size: 11.5px; }
+.gc-mark { top: auto; bottom: 2px; right: 3px; font-size: 9px; line-height: 1; }
+.o-cell:active, .drow:active, .gc:active, .wm-row:active, .wc-main:active, .cg:active, .krow:active, .ev[data-ritual]:active, .ev[data-cal]:active { background: rgba(255, 255, 255, .1); }
+.cg-head { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 4px 8px; }
+.cg-head small { color: var(--muted); font-size: 12px; }
+.lg.holc { box-shadow: inset 0 0 0 2px var(--yellow); }
+.lg.selc { outline: 2px solid var(--white); }

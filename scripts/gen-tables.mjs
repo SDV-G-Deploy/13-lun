@@ -29,6 +29,14 @@ for (const [cal, { opt }] of Object.entries(defs)) {
   rows.pop(); lens.pop();
   out[cal] = { s: rows[0][0], y0: rows[0][1], m: rows.map((r) => r[2]), d: lens, yd: rows.map((r, i) => (i ? r[1] - rows[i - 1][1] : 0)) };
 }
+// Поправки там, где ICU расходится с официальными таблицами (Гонконгская обсерватория, проверено 07.12.2026)
+const FIX = { chinese: [[Date.UTC(2027, 1, 7) / DAY, -1]] }; // Новый год 2027 = 6 февраля (новолуние 23:56 по Пекину)
+for (const [cal, list] of Object.entries(FIX)) for (const [startDn, shift] of list) {
+  const t = out[cal]; let s = t.s, i = 0;
+  for (; i < t.d.length; i++) { if (s === startDn) break; s += t.d[i]; }
+  if (i === t.d.length) throw new Error('fix not found ' + cal);
+  t.d[i - 1] += shift; t.d[i] -= shift;
+}
 // сжать: m как строка-словарь
 const js = '/* Сгенерировано scripts/gen-tables.mjs из ICU — не править вручную */\n(function(r){var T=' + JSON.stringify(out) + ';if(typeof module!=="undefined"&&module.exports)module.exports=T;else r.TABLES=T;})(this);\n';
 fs.writeFileSync('www/js/tables.js', js);

@@ -106,6 +106,10 @@
     const Y = (y - 2000) / 1000;
     return 2451810.21715 + 365242.01767 * Y - 0.11575 * Y * Y + 0.00337 * Y ** 3 + 0.00078 * Y ** 4;
   }
+  function winterSolsticeJDE(y) {
+    const Y = (y - 2000) / 1000;
+    return 2451900.05952 + 365242.74049 * Y - 0.06223 * Y * Y - 0.00823 * Y ** 3 + 0.00032 * Y ** 4;
+  }
   /** dn дня, на который приходится момент JDE в поясе offsetH (с порогом «до часа cutH местного») */
   function dayOfMoment(jde, offsetH, cutH = 24) {
     const local = jde - 2440587.5 + offsetH / 24; // дни от 1970-01-01 00:00 местного
@@ -145,7 +149,7 @@
   const api = {
     fromTable, toTable, tableYear, julianFromDn, julianToDn, isJulLeap, alexFromDn, alexToDn,
     COPTIC_EPOCH, ETHIOPIC_EPOCH, EGYPT_EPOCH, ARMEN_EPOCH, wandering, maya, easterGregorian, easterJulian,
-    vernalEquinoxJDE, autumnEquinoxJDE, dayOfMoment, french, frenchYearStart, bahai, bahaiNawruz, jdOf,
+    vernalEquinoxJDE, autumnEquinoxJDE, winterSolsticeJDE, dayOfMoment, french, frenchYearStart, bahai, bahaiNawruz, jdOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.World = api;
 })(this);
