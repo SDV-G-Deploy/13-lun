@@ -1,0 +1,435 @@
+/* 13 Лун — интерфейс */
+(function () {
+  'use strict';
+  const C = window.Calc, D = window.D;
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const store = {
+    get(k, def) { try { const v = localStorage.getItem('lun.' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+    set(k, v) { try { localStorage.setItem('lun.' + k, JSON.stringify(v)); } catch (e) { /* нет хранилища */ } },
+  };
+
+  const now = new Date();
+  const TODAY = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+  const state = { tab: 'today', date: { ...TODAY }, moonY: null, moonN: null, evY: null, evFilter: 'main', open: {} };
+
+  // ——— имена ———
+  const COLOR_KEYS = ['red', 'white', 'blue', 'yellow'];
+  function toneAdj(t, g) {
+    const T = D.TONES[t];
+    if (g === 'm') return T.stem + T.fx;
+    if (g === 'f') return T.stem + 'ая';
+    return T.stem + (T.stem.endsWith('щ') ? 'ее' : 'ое');
+  }
+  function kinName(kin) {
+    const s = C.kinSeal(kin), t = C.kinTone(kin), S = D.SEALS[s];
+    return `${D.COLORS[(s - 1) % 4][S.g]} ${toneAdj(t, S.g)} ${S.name}`;
+  }
+  const moonName = (n) => `${toneAdj(n, 'f')} Луна ${D.MOONS[n].totem}`;
+  const yearName = (Y) => 'Год ' + kinName(C.yearStartKin(Y)).replace(/^(\S+) (\S+) (.+)$/, (m, a, b, c) => genitive(a) + ' ' + genitive(b) + ' ' + genitiveNoun(c));
+  function genitive(adj) { // прилагательное → род. падеж
+    if (/ий$/.test(adj)) return adj.replace(/ий$/, /[кгхжчшщ]ий$/.test(adj) ? 'ого' : 'его');
+    if (/ый$/.test(adj)) return adj.replace(/ый$/, 'ого');
+    if (/яя$/.test(adj)) return adj.replace(/яя$/, 'ей');
+    if (/ая$/.test(adj)) return adj.replace(/ая$/, 'ой');
+    if (/ее$/.test(adj)) return adj.replace(/ее$/, 'его');
+    if (/ое$/.test(adj)) return adj.replace(/ое$/, 'ого');
+    return adj;
+  }
+  function genitiveNoun(n) {
+    const map = { 'Луна': 'Луны', 'Волшебник': 'Волшебника', 'Буря': 'Бури', 'Семя': 'Семени' };
+    return map[n] || n;
+  }
+  const fmtDate = (t, withYear = true) => `${t.d} ${D.MONTHS_GEN[t.m - 1]}${withYear ? ' ' + t.y : ''}`;
+  const fmtShort = (t) => `${t.d} ${D.MONTHS_SHORT[t.m - 1]}`;
+  const same = (a, b) => a.y === b.y && a.m === b.m && a.d === b.d;
+  const addDays = (t, n) => C.fromDn(C.dn(t.y, t.m, t.d) + n);
+
+  function affirmation(kin) {
+    const s = C.kinSeal(kin), t = C.kinTone(kin), S = D.SEALS[s], T = D.TONES[t];
+    const o = C.oracle(kin);
+    const lines = [
+      `Я ${T.verb}, чтобы ${S.inf}`,
+      `${T.ger} ${S.essAcc}`,
+      `Я запечатываю ${D.CELLS[Math.floor((s - 1) / 4)]} ${S.powerGen}`,
+      `${T.instr} тоном ${T.powerGen}`,
+      o.guide === kin ? 'Меня ведёт моя собственная сила, удвоенная' : `Меня ведёт сила ${D.SEALS[C.kinSeal(o.guide)].powerGen}`,
+    ];
+    if (C.GAP.has(kin)) lines.push('Я — портал галактической активации, войди в меня');
+    return lines;
+  }
+
+  // ——— графика ———
+  function toneGlyph(t, size = 34, color = 'currentColor') {
+    const bars = Math.floor(t / 5), dots = t % 5;
+    const w = 40, barH = 5, gap = 3, dotR = 3.2;
+    const h = bars * (barH + gap) + (dots ? dotR * 2 + gap : 0);
+    let y = 0, out = '';
+    if (dots) {
+      const total = dots * (dotR * 2) + (dots - 1) * 3.5, x0 = (w - total) / 2 + dotR;
+      for (let i = 0; i < dots; i++) out += `<circle cx="${x0 + i * (dotR * 2 + 3.5)}" cy="${dotR}" r="${dotR}" fill="${color}"/>`;
+      y = dotR * 2 + gap;
+    }
+    for (let i = 0; i < bars; i++) out += `<rect x="2" y="${y + i * (barH + gap)}" width="${w - 4}" height="${barH}" rx="2.5" fill="${color}"/>`;
+    return `<svg class="tone-glyph" viewBox="0 0 ${w} ${Math.max(h - gap, 1)}" width="${size}" height="${Math.max(h - gap, 1) * size / w}" aria-label="тон ${t}">${out}</svg>`;
+  }
+  function sealBadge(kin, cls = '') {
+    const s = C.kinSeal(kin), t = C.kinTone(kin);
+    return `<div class="seal ${COLOR_KEYS[(s - 1) % 4]} ${cls}">
+      <div class="seal-tone">${toneGlyph(t)}</div>
+      <div class="seal-emoji">${D.SEALS[s].emoji}</div>
+    </div>`;
+  }
+
+  // ——— события ———
+  function personal() { return store.get('birth', null); }
+  function birthKin() { const b = personal(); return b ? C.dayInfo(b.y, b.m, b.d).kin : null; }
+
+  function dayEvents(di) {
+    const ev = [];
+    const t = { y: di.y, m: di.m, d: di.d };
+    if (di.doot) ev.push({ type: 'main', icon: '🎨', title: 'День вне времени', sub: 'Праздник мира через культуру. Не принадлежит ни одной луне.', ritual: 'doot' });
+    if (di.hunab) ev.push({ type: 'main', icon: '◎', title: '0.0 Хунаб Ку', sub: '29 февраля вне счёта: кин и место в луне — как у 28 февраля.', ritual: 'hunab' });
+    if (!di.doot && !di.hunab && di.moon === 1 && di.mday === 1) ev.push({ type: 'main', icon: '🌟', title: 'Галактический Новый год', sub: `Начинается ${yearName(di.Y)}.`, ritual: 'newyear' });
+    else if (!di.doot && !di.hunab && di.mday === 1) ev.push({ type: 'moon', icon: D.MOONS[di.moon].emoji, title: `Начало: ${moonName(di.moon)}`, sub: `Лунная церемония. Вопрос луны: «${D.TONES[di.moon].q}»`, ritual: 'moon' });
+    if (!di.doot && !di.hunab && di.mday === 28) ev.push({ type: 'moon', icon: '🌗', title: 'Завершение луны', sub: 'День 28: подведи итог и поблагодари луну.', ritual: 'moon' });
+    if (!di.hunab) {
+      if (di.kin === 1) ev.push({ type: 'main', icon: '🌀', title: 'Новый виток Цолькина — Кин 1', sub: 'Начинается новый 260-дневный цикл и Красный Восточный Замок.', ritual: 'wavespell' });
+      else if ((di.kin - 1) % 52 === 0) ev.push({ type: 'main', icon: '🏰', title: `Вход в ${D.CASTLES[di.castle].name.replace('Замок', 'Замок')}`, sub: D.CASTLES[di.castle].text, ritual: 'wavespell' });
+      else if (di.tone === 1) ev.push({ type: 'wave', icon: '🌊', title: `Начало волны ${D.SEALS[di.seal].name.replace(/^./, (c) => c)}`, sub: 'Магнитный день: тема следующих 13 дней.', ritual: 'wavespell' });
+      if (di.kin === 260) ev.push({ type: 'main', icon: '☀️', title: 'Кин 260 — завершение витка', sub: 'Последний день Цолькина. День итогов и благодарности.', ritual: 'synchro' });
+      if (di.gap) ev.push({ type: 'gap', icon: '✦', title: 'Портал галактической активации', sub: 'Один из 52 дней «Ткацкого станка майя».', ritual: 'gap' });
+    }
+    const ph = di.moonPhase;
+    if (ph.event === 'new') ev.push({ type: 'sky', icon: '🌑', title: 'Новолуние (≈)', sub: 'Астрономическая луна: время посева намерений.', ritual: null });
+    if (ph.event === 'full') ev.push({ type: 'sky', icon: '🌕', title: 'Полнолуние (≈)', sub: 'Астрономическая луна: пик, проявление, отпускание.', ritual: null });
+    const ss = C.seasons(di.y);
+    const SN = [['Весеннее равноденствие', '🌸'], ['Летнее солнцестояние', '☀️'], ['Осеннее равноденствие', '🍂'], ['Зимнее солнцестояние', '❄️']];
+    ss.forEach((s, i) => { if (same(s, t)) ev.push({ type: 'sky', icon: SN[i][1], title: SN[i][0], sub: 'Точка солнечного года (по UTC).', ritual: 'solstice' }); });
+    const bk = birthKin(), b = personal();
+    if (bk && di.kin === bk && !di.hunab) ev.push({ type: 'me', icon: '🎂', title: 'Твой галактический день рождения', sub: `Возвращается твой кин ${bk}: ${kinName(bk)}.`, ritual: 'birthday' });
+    if (b) {
+      const bi = C.dayInfo(b.y, b.m, b.d);
+      if (!di.hunab && !bi.hunab && bi.off === di.off && !(b.m === di.m && b.d === di.d && b.y === di.y)) ev.push({ type: 'me', icon: '🎁', title: 'Твой день рождения по 13 Лунам', sub: bi.doot ? 'Ты родился в День вне времени.' : `${moonName(bi.moon)}, день ${bi.mday}.`, ritual: 'birthday' });
+    }
+    return ev;
+  }
+
+  function yearEvents(Y) {
+    const out = [];
+    for (let off = 0; off < 365; off++) {
+      const t = C.dateFromOffset(Y, off);
+      const di = C.dayInfo(t.y, t.m, t.d);
+      dayEvents(di).forEach((e) => out.push({ ...e, t, di }));
+      if (C.isLeap(t.y) && t.m === 2 && t.d === 28) {
+        const h = C.dayInfo(t.y, 2, 29);
+        dayEvents(h).filter((e) => e.icon === '◎' || e.type === 'sky').forEach((e) => out.push({ ...e, t: { y: t.y, m: 2, d: 29 }, di: h }));
+      }
+    }
+    return out;
+  }
+
+  // ——— экраны ———
+  function render() {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
+    const v = $('#view');
+    v.innerHTML = ({ today: viewToday, moons: viewMoons, dates: viewDates, rituals: viewRituals, know: viewKnow, me: viewMe })[state.tab]();
+    v.scrollTop = 0; window.scrollTo(0, 0);
+  }
+
+  function posLine(di) {
+    if (di.doot) return 'День вне времени';
+    if (di.hunab) return '0.0 Хунаб Ку · вне счёта';
+    return `${moonName(di.moon)} · день ${di.mday} · ${D.PLASMAS[di.plasma].name}`;
+  }
+
+  function viewToday() {
+    const t = state.date, di = C.dayInfo(t.y, t.m, t.d), S = D.SEALS[di.seal], T = D.TONES[di.tone];
+    const isToday = same(t, TODAY);
+    const ev = dayEvents(di);
+    const o = di.oracle;
+    const P = di.plasma >= 0 ? D.PLASMAS[di.plasma] : null;
+    const W = di.week >= 0 ? D.WEEKS[di.week] : null;
+    const ph = di.moonPhase;
+    const wsPos = Array.from({ length: 13 }, (_, i) => `<span class="ws-dot ${i + 1 === di.wavespellPos ? 'on' : i + 1 < di.wavespellPos ? 'past' : ''}">${i + 1}</span>`).join('');
+    return `
+    <div class="datebar">
+      <button class="nav" data-act="prev" aria-label="Назад">‹</button>
+      <label class="datepick">
+        <span class="dp-main">${D.WEEKDAYS[di.weekday]}, ${fmtDate(t)}</span>
+        <span class="dp-sub">${esc(posLine(di))}</span>
+        <input type="date" id="pick" value="${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}">
+      </label>
+      <button class="nav" data-act="next" aria-label="Вперёд">›</button>
+    </div>
+    ${isToday ? '' : '<button class="chip-btn" data-act="today">↺ К сегодняшнему дню</button>'}
+    <section class="hero ${COLOR_KEYS[di.color]}">
+      <div class="hero-top">
+        ${sealBadge(di.kin, 'big')}
+        <div class="hero-title">
+          <div class="kin-no">Кин ${di.kin}${di.gap ? ' · <span class="gap-tag">✦ портал</span>' : ''}</div>
+          <h1>${kinName(di.kin)}</h1>
+          <div class="kw">${S.action} · ${S.power} · ${S.essence}</div>
+        </div>
+      </div>
+      <div class="affirm">${affirmation(di.kin).map((l) => `<div>${esc(l)}</div>`).join('')}</div>
+    </section>
+
+    ${ev.length ? `<section class="card events">${ev.map(evRow).join('')}</section>` : ''}
+
+    <section class="card">
+      <h2>Энергия дня</h2>
+      <p><b>${D.SEALS[di.seal].name} · ${S.maya}.</b> ${esc(S.desc)}</p>
+      <p><b>Тон ${di.tone} — ${T.name}, ${T.power.toLowerCase()}.</b> ${esc(T.desc)}</p>
+      <div class="q">❓ ${esc(T.q)}</div>
+      <div class="split"><div><span class="lbl">Свет</span>${esc(S.light)}</div><div><span class="lbl">Тень</span>${esc(S.shadow)}</div></div>
+      <div class="practice"><span class="lbl">Практика дня</span>${esc(S.practice)}</div>
+    </section>
+
+    ${P ? `<section class="card plasma ${P.color}">
+      <h2>Плазма: ${P.name}</h2>
+      <div class="kw">${P.focus} · ${P.chakra}</div>
+      <p>${esc(P.text)}</p>
+      <div class="practice"><span class="lbl">Ритуал</span>${esc(P.practice)}</div>
+      <div class="week-line">${W.name} — <b>${W.verb}</b>. ${esc(W.text)}</div>
+    </section>` : ''}
+
+    <section class="card">
+      <h2>Оракул судьбы</h2>
+      <div class="oracle">
+        <div class="o-top">${oracleCell(o.guide, 'Ведущий')}</div>
+        <div class="o-mid">${oracleCell(o.antipode, 'Антипод')}${oracleCell(di.kin, 'Кин дня', true)}${oracleCell(o.analog, 'Аналог')}</div>
+        <div class="o-bot">${oracleCell(o.occult, 'Оккультный')}</div>
+      </div>
+      <p class="hint">Нажми на кин, чтобы прочитать его.</p>
+    </section>
+
+    <section class="card">
+      <h2>Волна и замок</h2>
+      <p>Волна <b>${D.SEALS[di.wavespellSeal].name}</b> (№ ${di.wavespell} из 20), день ${di.wavespellPos} из 13.</p>
+      <div class="ws">${wsPos}</div>
+      <p>${D.CASTLES[di.castle].name} — ${D.CASTLES[di.castle].court.toLowerCase()}.</p>
+      <p>Земная семья: <b>${D.FAMILIES[di.family].name}</b> — ${D.FAMILIES[di.family].role.toLowerCase()}.</p>
+      <p class="muted">${yearName(di.Y)} (${di.Y}/${String((di.Y + 1) % 100).padStart(2, '0')}), Хранитель — кин ${di.yearKin}.</p>
+    </section>
+
+    <section class="card sky">
+      <h2>Небо и живой счёт майя</h2>
+      <p>${D.PHASES[ph.idx]} Луна на небе: ${D.PHASE_NAMES[ph.idx]}, освещено ≈${Math.round(ph.illum * 100)}%.</p>
+      <p>По живому счёту майя-киче сегодня <b>${di.maya.tone} ${D.MAYA_SIGNS[di.maya.sign]}</b> (${D.MAYA_MEAN[di.maya.sign]}). Этот счёт ведётся непрерывно тысячелетиями и не совпадает с Dreamspell.</p>
+    </section>`;
+  }
+  function oracleCell(kin, label, center = false) {
+    return `<button class="o-cell ${center ? 'center' : ''}" data-kin="${kin}">${sealBadge(kin, 'small')}<span class="o-lbl">${label}</span><span class="o-name">${kin} · ${kinName(kin)}</span></button>`;
+  }
+  function evRow(e) {
+    return `<div class="ev ${e.type}" ${e.ritual ? `data-ritual="${e.ritual}"` : ''}><span class="ev-ic">${e.icon}</span><div><b>${esc(e.title)}</b><div class="ev-sub">${esc(e.sub)}</div></div>${e.ritual ? '<span class="ev-go">›</span>' : ''}</div>`;
+  }
+
+  function viewMoons() {
+    const di = C.dayInfo(state.date.y, state.date.m, state.date.d);
+    const Y = state.moonY ?? di.Y;
+    const N = state.moonN ?? (di.moon || 13);
+    const tdi = C.dayInfo(TODAY.y, TODAY.m, TODAY.d);
+    const bk = birthKin();
+    const chips = Array.from({ length: 13 }, (_, i) => `<button class="mchip ${i + 1 === N ? 'on' : ''}" data-moon="${i + 1}">${D.MOONS[i + 1].emoji}<span>${i + 1}</span></button>`).join('') +
+      `<button class="mchip ${N === 0 ? 'on' : ''}" data-moon="0">🎨<span>ДвВ</span></button>`;
+    let body;
+    if (N === 0) {
+      const t = C.dateFromOffset(Y, 364), d0 = C.dayInfo(t.y, t.m, t.d);
+      body = `<section class="card"><h2>День вне времени</h2><p>${fmtDate(t)} · кин ${d0.kin} — ${kinName(d0.kin)}.</p>
+        <p>Последний день года, вне лун и недель. Праздник мира через культуру: искусство, прощение, свобода от расписания.</p>
+        <button class="chip-btn" data-goto="${t.y}-${t.m}-${t.d}">Открыть день</button></section>`;
+    } else {
+      const M = D.MOONS[N], first = C.dateOfMoonDay(Y, N, 1), last = C.dateOfMoonDay(Y, N, 28);
+      const head = D.PLASMAS.map((p) => `<div class="gh ${p.color}">${p.name}</div>`).join('');
+      let cells = '';
+      for (let day = 1; day <= 28; day++) {
+        const t = C.dateOfMoonDay(Y, N, day), d0 = C.dayInfo(t.y, t.m, t.d);
+        const evs = dayEvents(d0).filter((e) => e.type !== 'wave' && e.type !== 'gap');
+        const isT = same(t, TODAY), isSel = same(t, state.date);
+        const phase = d0.moonPhase.event === 'full' ? '🌕' : d0.moonPhase.event === 'new' ? '🌑' : '';
+        cells += `<button class="gc ${COLOR_KEYS[d0.color]} ${d0.gap ? 'gap' : ''} ${isT ? 'today' : ''} ${isSel ? 'sel' : ''} ${bk === d0.kin ? 'bday' : ''}" data-goto="${t.y}-${t.m}-${t.d}">
+          <span class="gc-day">${day}</span><span class="gc-greg">${fmtShort(t)}</span>
+          <span class="gc-kin">${D.SEALS[d0.seal].emoji}<small>${d0.tone}</small></span>
+          ${evs.length || phase ? `<span class="gc-mark">${phase || '•'}</span>` : ''}
+        </button>`;
+        if (C.isLeap(t.y) && t.m === 2 && t.d === 28) cells += ''; // Хунаб Ку вне сетки
+      }
+      const hasHunab = C.isLeap(first.y) && C.dn(first.y, 2, 29) > C.dn(first.y, first.m, first.d) && C.dn(first.y, 2, 29) < C.dn(last.y, last.m, last.d) ||
+        (C.isLeap(last.y) && C.dn(last.y, 2, 29) > C.dn(first.y, first.m, first.d) && C.dn(last.y, 2, 29) < C.dn(last.y, last.m, last.d));
+      body = `
+      <section class="card moon-head">
+        <div class="mh-emoji">${M.emoji}</div>
+        <div><h2>${N}. ${moonName(N)}</h2>
+        <div class="kw">${fmtDate(first, false)} — ${fmtDate(last, false)} · ${M.theme}</div></div>
+      </section>
+      <div class="grid">${head}${cells}</div>
+      <div class="legend"><span><i class="lg gapc"></i>портал</span><span><i class="lg todayc"></i>сегодня</span><span>• событие</span><span>🌕🌑 луна на небе</span>${bk ? '<span><i class="lg bdc"></i>твой кин</span>' : ''}</div>
+      ${hasHunab ? '<p class="muted">В этой луне есть 29 февраля — 0.0 Хунаб Ку, день вне счёта (не показан в сетке).</p>' : ''}
+      <section class="card"><p>${esc(M.text)}</p><div class="q">❓ ${esc(D.TONES[N].q)}</div>
+      <div class="practice"><span class="lbl">Ритуал луны</span>${esc(M.ritual)}</div></section>`;
+    }
+    return `
+    <div class="yearbar"><button class="nav" data-act="myprev">‹</button><div><b>${Y}/${String((Y + 1) % 100).padStart(2, '0')}</b><div class="dp-sub">${yearName(Y)}</div></div><button class="nav" data-act="mynext">›</button></div>
+    <div class="mchips">${chips}</div>
+    ${body}
+    ${Y !== tdi.Y || N !== tdi.moon ? '<button class="chip-btn" data-act="mytoday">↺ Текущая луна</button>' : ''}`;
+  }
+
+  function viewDates() {
+    const Y = state.evY ?? C.dayInfo(TODAY.y, TODAY.m, TODAY.d).Y;
+    const F = state.evFilter;
+    const all = yearEvents(Y);
+    const filters = [['main', 'Главное'], ['moon', 'Луны'], ['gap', 'Порталы'], ['wave', 'Волны'], ['sky', 'Небо'], ['me', 'Мои']];
+    const list = all.filter((e) => F === 'all' || e.type === F || (F === 'main' && (e.type === 'me')));
+    const todayDn = C.dn(TODAY.y, TODAY.m, TODAY.d);
+    let nextMarked = false;
+    const rows = list.map((e) => {
+      const past = C.dn(e.t.y, e.t.m, e.t.d) < todayDn;
+      let anchor = '';
+      if (!past && !nextMarked) { nextMarked = true; anchor = 'id="next-ev"'; }
+      return `<button class="drow ${e.type} ${past ? 'past' : ''}" ${anchor} data-goto="${e.t.y}-${e.t.m}-${e.t.d}">
+        <span class="d-date"><b>${e.t.d}</b>${D.MONTHS_SHORT[e.t.m - 1]}</span>
+        <span class="d-ic">${e.icon}</span>
+        <span class="d-txt"><b>${esc(e.title)}</b><small>${esc(posLine(e.di))} · кин ${e.di.kin}</small></span>
+      </button>`;
+    }).join('');
+    const meHint = F === 'me' && !personal() ? '<p class="muted">Укажи дату рождения во вкладке «Я», чтобы видеть свои дни.</p>' : '';
+    return `
+    <div class="yearbar"><button class="nav" data-act="evprev">‹</button><div><b>${Y}/${String((Y + 1) % 100).padStart(2, '0')}</b><div class="dp-sub">${yearName(Y)}</div></div><button class="nav" data-act="evnext">›</button></div>
+    <div class="filters">${filters.map(([k, n]) => `<button class="fchip ${k === F ? 'on' : ''}" data-filter="${k}">${n}</button>`).join('')}</div>
+    ${meHint}
+    <div class="dlist">${rows || '<p class="muted">Нет событий.</p>'}</div>`;
+  }
+
+  function viewRituals() {
+    return `<h1 class="page-h">Ритуалы</h1>
+    <p class="muted pad">Практики сообщества 13 Лун и общие практики солнечного года. Выбирай то, что откликается.</p>
+    ${D.RITUALS.map((r) => `<section class="card ritual ${state.open['r_' + r.id] ? 'open' : ''}" id="rit-${r.id}">
+      <button class="acc" data-toggle="r_${r.id}"><span class="r-ic">${r.icon}</span><span><b>${esc(r.title)}</b><small>${esc(r.when)}</small></span><span class="chev">⌄</span></button>
+      <ol class="acc-body">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    </section>`).join('')}`;
+  }
+
+  function viewKnow() {
+    const sealsTable = D.SEALS.slice(1).map((S, i) => `<button class="krow" data-kin="${C.kinOf(i + 1, 1)}" data-seal="${i + 1}">
+      <span class="seal ${COLOR_KEYS[i % 4]} tiny"><span class="seal-emoji">${S.emoji}</span></span>
+      <span><b>${i + 1}. ${D.COLORS[i % 4][S.g]} ${S.name}</b> <i>${S.maya}</i><small>${S.action} · ${S.power} · ${S.essence}</small></span></button>`).join('');
+    const tonesTable = D.TONES.slice(1).map((T, i) => `<div class="krow"><span class="tone-cell">${toneGlyph(i + 1, 30)}</span>
+      <span><b>${i + 1}. ${T.name} — ${T.power}</b><small>${T.action} · ${T.essence}. ${esc(T.q)}</small></span></div>`).join('');
+    const moonsTable = D.MOONS.slice(1).map((M, i) => { const f = C.dateOfMoonDay(2026, i + 1, 1), l = C.dateOfMoonDay(2026, i + 1, 28);
+      return `<div class="krow"><span class="big-emoji">${M.emoji}</span><span><b>${i + 1}. ${moonName(i + 1)}</b><small>${fmtShort(f)} – ${fmtShort(l)} · ${M.theme}</small></span></div>`; }).join('');
+    const plasmas = D.PLASMAS.map((P, i) => `<div class="krow"><span class="pl-dot ${P.color}">${i + 1}</span><span><b>${P.name} — ${P.focus}</b><small>${P.chakra}; дни ${i + 1}, ${i + 8}, ${i + 15}, ${i + 22}</small></span></div>`).join('');
+    const castles = D.CASTLES.map((c) => `<div class="krow"><span class="big-emoji">🏰</span><span><b>${c.name}</b><small>${c.court}. ${c.text}</small></span></div>`).join('');
+    const gapGrid = (() => { let s = ''; for (let r = 0; r < 20; r++) for (let c = 0; c < 13; c++) { const k = c * 20 + r + 1; s += `<i class="${C.GAP.has(k) ? 'g' : ''} ${COLOR_KEYS[r % 4]}" title="${k}"></i>`; } return `<div class="tz">${s}</div>`; })();
+    const extra = { seals: sealsTable, tones: tonesTable, moons: moonsTable, plasmas, castles, gap: gapGrid };
+    const blocks = [
+      ...D.KNOW.slice(0, 3).map((k) => ({ id: k.id, title: k.title, html: k.body.map((p) => `<p>${esc(p)}</p>`).join('') })),
+      { id: 'tones', title: '13 тонов творения', html: tonesTable },
+      { id: 'seals', title: '20 солнечных печатей', html: '<p class="hint">Нажми на печать, чтобы открыть описание.</p>' + sealsTable },
+      { id: 'moons', title: '13 лун и их тотемы', html: moonsTable },
+      { id: 'plasmas', title: '7 плазм недели', html: plasmas },
+      ...D.KNOW.slice(3).map((k) => ({ id: k.id, title: k.title, html: k.body.map((p) => `<p>${esc(p)}</p>`).join('') + (k.id === 'gap' ? extra.gap : '') + (k.id === 'structure' ? castles : '') })),
+    ];
+    return `<h1 class="page-h">Знания</h1>` + blocks.map((b) => `<section class="card ${state.open['k_' + b.id] ? 'open' : ''}">
+      <button class="acc" data-toggle="k_${b.id}"><span><b>${esc(b.title)}</b></span><span class="chev">⌄</span></button>
+      <div class="acc-body">${b.html}</div></section>`).join('');
+  }
+
+  function viewMe() {
+    const b = personal();
+    let card = '';
+    if (b) {
+      const di = C.dayInfo(b.y, b.m, b.d), o = di.oracle, S = D.SEALS[di.seal];
+      const next = C.nextKinDates(di.kin, TODAY.y, TODAY.m, TODAY.d, 3);
+      card = `
+      <section class="hero ${COLOR_KEYS[di.color]}">
+        <div class="hero-top">${sealBadge(di.kin, 'big')}<div class="hero-title"><div class="kin-no">Твой кин ${di.kin}${di.gap ? ' · <span class="gap-tag">✦ портал</span>' : ''}</div><h1>${kinName(di.kin)}</h1><div class="kw">${S.action} · ${S.power} · ${S.essence}</div></div></div>
+        <div class="affirm">${affirmation(di.kin).map((l) => `<div>${esc(l)}</div>`).join('')}</div>
+      </section>
+      <section class="card"><h2>О тебе</h2><p>${esc(S.desc)}</p><p><b>Тон ${di.tone} — ${D.TONES[di.tone].name}.</b> ${esc(D.TONES[di.tone].desc)}</p>
+        <div class="split"><div><span class="lbl">Дары</span>${esc(S.light)}</div><div><span class="lbl">Ловушки</span>${esc(S.shadow)}</div></div>
+        <p>Волна рождения: <b>${D.SEALS[di.wavespellSeal].name}</b>. Земная семья: <b>${D.FAMILIES[di.family].name}</b>. ${D.CASTLES[di.castle].name}.</p>
+        <p>По 13 Лунам ты родился: <b>${di.doot ? 'в День вне времени' : di.hunab ? 'в 0.0 Хунаб Ку' : moonName(di.moon) + ', день ' + di.mday}</b>.</p>
+        <p class="muted">По живому счёту майя-киче: ${di.maya.tone} ${D.MAYA_SIGNS[di.maya.sign]}.</p>
+      </section>
+      <section class="card"><h2>Оракул рождения</h2>
+        <div class="oracle"><div class="o-top">${oracleCell(o.guide, 'Ведущий')}</div><div class="o-mid">${oracleCell(o.antipode, 'Антипод')}${oracleCell(di.kin, 'Ты', true)}${oracleCell(o.analog, 'Аналог')}</div><div class="o-bot">${oracleCell(o.occult, 'Оккультный')}</div></div></section>
+      <section class="card"><h2>Галактические дни рождения</h2>${next.map((t) => `<button class="drow me" data-goto="${t.y}-${t.m}-${t.d}"><span class="d-date"><b>${t.d}</b>${D.MONTHS_SHORT[t.m - 1]}</span><span class="d-ic">🎂</span><span class="d-txt"><b>${fmtDate(t)}</b><small>через ${C.dn(t.y, t.m, t.d) - C.dn(TODAY.y, TODAY.m, TODAY.d)} дн.</small></span></button>`).join('')}</section>`;
+    }
+    return `<h1 class="page-h">Я</h1>
+    <section class="card"><h2>Дата рождения</h2>
+      <p class="muted">Хранится только на этом телефоне.</p>
+      <input type="date" id="birth" class="field" value="${b ? `${b.y}-${String(b.m).padStart(2, '0')}-${String(b.d).padStart(2, '0')}` : ''}">
+      ${b ? '<button class="chip-btn" data-act="clearbirth">Удалить</button>' : ''}
+    </section>
+    ${card}
+    <section class="card"><h2>Кин другого человека</h2><p class="muted">Не сохраняется.</p><input type="date" id="other" class="field"><div id="other-out"></div></section>`;
+  }
+
+  // ——— модальное окно кина ———
+  function openKin(kin) {
+    const s = C.kinSeal(kin), t = C.kinTone(kin), S = D.SEALS[s], T = D.TONES[t];
+    const next = C.nextKinDates(kin, TODAY.y, TODAY.m, TODAY.d, 1)[0];
+    $('#sheet-body').innerHTML = `
+      <div class="hero ${COLOR_KEYS[(s - 1) % 4]} flat"><div class="hero-top">${sealBadge(kin, 'big')}<div class="hero-title"><div class="kin-no">Кин ${kin}${C.GAP.has(kin) ? ' · <span class="gap-tag">✦ портал</span>' : ''}</div><h1>${kinName(kin)}</h1><div class="kw">${S.action} · ${S.power} · ${S.essence}</div></div></div>
+      <div class="affirm">${affirmation(kin).map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
+      <p><b>${S.name} · ${S.maya}.</b> ${esc(S.desc)}</p>
+      <p><b>Тон ${t} — ${T.name}.</b> ${esc(T.desc)}</p>
+      <div class="split"><div><span class="lbl">Свет</span>${esc(S.light)}</div><div><span class="lbl">Тень</span>${esc(S.shadow)}</div></div>
+      ${next ? `<button class="chip-btn" data-goto="${next.y}-${next.m}-${next.d}">Ближайший такой день: ${fmtDate(next)}</button>` : ''}`;
+    $('#sheet').classList.add('show');
+  }
+  const closeSheet = () => $('#sheet').classList.remove('show');
+
+  // ——— события UI ———
+  function go(t) { state.date = t; state.tab = 'today'; closeSheet(); render(); }
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act],[data-tab],[data-kin],[data-goto],[data-moon],[data-filter],[data-toggle],[data-ritual],#sheet-close');
+    if (!el) { if (e.target.id === 'sheet') closeSheet(); return; }
+    if (el.id === 'sheet-close') return closeSheet();
+    if (el.dataset.tab) { state.tab = el.dataset.tab; if (el.dataset.tab === 'moons') { state.moonY = null; state.moonN = null; } render(); if (state.tab === 'dates') setTimeout(() => { const n = document.getElementById('next-ev'); if (n) n.scrollIntoView({ block: 'center' }); }, 30); return; }
+    if (el.dataset.goto) { const [y, m, d] = el.dataset.goto.split('-').map(Number); return go({ y, m, d }); }
+    if (el.dataset.kin) return openKin(Number(el.dataset.kin));
+    if (el.dataset.moon) { const di = C.dayInfo(state.date.y, state.date.m, state.date.d); state.moonY = state.moonY ?? di.Y; state.moonN = Number(el.dataset.moon); return render(); }
+    if (el.dataset.filter) { state.evFilter = el.dataset.filter; render(); setTimeout(() => { const n = document.getElementById('next-ev'); if (n) n.scrollIntoView({ block: 'center' }); }, 30); return; }
+    if (el.dataset.toggle) { const k = el.dataset.toggle; state.open[k] = !state.open[k]; el.closest('.card').classList.toggle('open', state.open[k]); return; }
+    if (el.dataset.ritual) { state.tab = 'rituals'; state.open['r_' + el.dataset.ritual] = true; render(); setTimeout(() => { const n = document.getElementById('rit-' + el.dataset.ritual); if (n) n.scrollIntoView({ block: 'start' }); }, 30); return; }
+    const a = el.dataset.act, di = C.dayInfo(state.date.y, state.date.m, state.date.d);
+    if (a === 'prev') state.date = addDays(state.date, -1);
+    if (a === 'next') state.date = addDays(state.date, 1);
+    if (a === 'today') state.date = { ...TODAY };
+    if (a === 'myprev') state.moonY = (state.moonY ?? di.Y) - 1;
+    if (a === 'mynext') state.moonY = (state.moonY ?? di.Y) + 1;
+    if (a === 'mytoday') { const t = C.dayInfo(TODAY.y, TODAY.m, TODAY.d); state.moonY = t.Y; state.moonN = t.moon || 13; }
+    if (a === 'evprev') state.evY = (state.evY ?? C.dayInfo(TODAY.y, TODAY.m, TODAY.d).Y) - 1;
+    if (a === 'evnext') state.evY = (state.evY ?? C.dayInfo(TODAY.y, TODAY.m, TODAY.d).Y) + 1;
+    if (a === 'clearbirth') store.set('birth', null);
+    render();
+  });
+  document.addEventListener('change', (e) => {
+    const parse = (v) => { const [y, m, d] = v.split('-').map(Number); return y ? { y, m, d } : null; };
+    if (e.target.id === 'pick') { const t = parse(e.target.value); if (t) { state.date = t; render(); } }
+    if (e.target.id === 'birth') { store.set('birth', parse(e.target.value)); render(); }
+    if (e.target.id === 'other') {
+      const t = parse(e.target.value); if (!t) return;
+      const di = C.dayInfo(t.y, t.m, t.d);
+      $('#other-out').innerHTML = `<button class="drow" data-kin="${di.kin}"><span class="seal ${COLOR_KEYS[di.color]} tiny"><span class="seal-emoji">${D.SEALS[di.seal].emoji}</span></span><span class="d-txt"><b>Кин ${di.kin} · ${kinName(di.kin)}</b><small>Нажми, чтобы прочитать</small></span></button>`;
+    }
+  });
+  // свайп по «Сегодня»
+  let sx = null, sy = null;
+  document.addEventListener('touchstart', (e) => { if (state.tab !== 'today' || e.target.closest('.oracle,input')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) { state.date = addDays(state.date, dx < 0 ? 1 : -1); render(); }
+  }, { passive: true });
+  // кнопка «назад» Android
+  document.addEventListener('backbutton', () => { if ($('#sheet').classList.contains('show')) closeSheet(); else if (state.tab !== 'today') { state.tab = 'today'; render(); } });
+  window.addEventListener('popstate', () => { if ($('#sheet').classList.contains('show')) { closeSheet(); history.pushState(null, ''); } });
+  history.pushState(null, '');
+
+  window.__lun = { state, render, kinName, yearName, affirmation, yearEvents };
+  render();
+})();

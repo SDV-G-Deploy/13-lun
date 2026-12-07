@@ -1,0 +1,17 @@
+{
+  "name": "trinadtsat-lun",
+  "version": "1.0.0",
+  "private": true,
+  "description": "13 Лун — календарь Закона Времени: энергия дня, праздники, ритуалы",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "test": "node tests/calc.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}
